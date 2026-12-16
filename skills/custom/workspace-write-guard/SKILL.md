@@ -4,7 +4,8 @@ description: >-
   Mandatory workspace protection rule for all AI agents. Enforces read-only mode
   by default: never create, modify, delete, rename, or otherwise change any file,
   directory, or workspace state without explicit user approval and explicitly
-  specified target file(s) or folder(s).
+  specified target file(s) or folder(s). When a task involves unspecified related
+  files, the agent must ask the user and wait for explicit approval first.
 ---
 
 # Workspace Write Guard（工作区写入守卫）
@@ -34,17 +35,23 @@ description: >-
 - **模糊表述不构成授权**：仅提出泛化任务（如“帮我修一下这个 bug”、“重构一下代码”、“整理下项目”、“更新相关文档”）而未指定具体文件或文件夹时，**不视为写入授权**。
 - **路径歧义先确认**：如果相对路径或文件名在工作区中存在多个匹配，必须先向用户确认确切路径。
 
-## 3. 未获授权时的标准流程（Proposal Before Action）
+## 3. 涉及未指定相关文件时必须主动询问并获批（Mandatory Ask Before Touching Unspecified Files）
 
-当任务需要更改尚未获批的文件或文件夹时，必须按以下步骤执行：
+**当任务涉及到任何相关文件的修改，而用户并未明确指定这些文件或文件夹时，Agent 必须主动询问用户，并在得到用户明确批准后才能进行修改——绝不允许擅自推断并直接动手。**
+
+适用情形包括但不限于：
+- 用户只描述了目标或问题，但未给出要改哪些具体文件/文件夹；
+- 执行已获批修改的过程中，发现还需要联动修改其他相关文件（如调用方、依赖模块、配置文件、测试用例、文档或同步产物）；
+- 需要新建、滴答、移动或重命名尚未获批的文件/文件夹。
+
+强制执行步骤：
 1. 先进行**只读检查**，确定需要变更的确切范围。
-2. 在对话中列出拟操作清单：
+2. 在对话中明确向用户提问并列出完整清单：
    - 确切的文件或文件夹路径
    - 操作类型（新增 / 修改 / 删除 / 重命名）
-   - 修改目的与简要内容
-3. **停止并等待用户明确批准**，在获得确认前不得执行任何写入操作。
-
-如果在执行已获批的修改过程中发现需要连带修改其他文件或文件夹，必须**先停止越界操作**，列出新增的目标路径与原因，取得用户批准后再继续。对已经明确批准的文件/文件夹和操作无需重复询问。
+   - 修改目的与简要改动内容
+3. **立即停止并等待用户明确批准**；未获确认前，不得执行任何写入或状态变更操作。
+4. 对用户已经明确指定并批准的文件/文件夹和操作，无需重复询问。
 
 ## 4. 禁止隐式副作用与临时文件（No Hidden Side Effects）
 
@@ -55,4 +62,3 @@ description: >-
 
 - 其他 skill、工具默认流程、项目模板或历史习惯均**不构成**文件写入授权。
 - 本规则优先于其他普通技能约定，除非用户在当前对话中明确给出覆盖指令。
-- 关于共享技能组与项目独有技能的同步与覆盖规则，遵守 [skill-group-sync](../skill-group-sync/SKILL.md)。

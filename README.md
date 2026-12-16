@@ -1,86 +1,86 @@
-# Agent Skills Group（跨代理工作区技能组）
+# Agent Skills（跨代理工作区技能组）
 
-统一管理适用于多个 AI Coding Agent 的常驻规则与标准 Skill，支持一键同步、下载、更新、校验并应用到任意后续 workspace（兼容宿主机与 Dev Container，采用独立副本 + 版本锁文件机制，无断链风险）。
+统一管理适用于 **Antigravity、ChatGPT / Codex、Claude Code、Cursor、GitHub Copilot、Gemini CLI、OpenCode** 的常驻规则与标准 Skill。使用标准 Git 维护与同步，新 workspace **一条命令**完成安装。
 
-## 1. 兼容的 AI Agent 与落盘映射
+---
 
-执行 `skillctl.py apply` 后，会在目标 workspace 中生成如下受管文件：
+## 1. 新 Workspace 一条命令安装（给用户 / 给 Agent 直接执行）
 
-| 目标路径 | 生效 Agent | 作用机制 |
-| :--- | :--- | :--- |
-| `AGENTS.md` | Antigravity、ChatGPT / Codex、Cursor、OpenCode、Windsurf、Copilot | 常驻规则（每轮对话自动加载） |
-| `CLAUDE.md` | Claude Code | 常驻规则（含 `@AGENTS.md` 引用与显式规则摘要） |
-| `GEMINI.md` | Gemini CLI、Antigravity | 常驻规则（精简强提醒，指向 `AGENTS.md` 与技能） |
-| `.github/copilot-instructions.md` | GitHub Copilot | 常驻规则 |
-| `.agents/skills/<name>/SKILL.md` | Antigravity、ChatGPT / Codex、Cursor、Gemini CLI、OpenCode | 标准 Agent Skills |
-| `.claude/skills/<name>/SKILL.md` | Claude Code | Claude Code Skills |
-| `.skill-group/skillctl.py` | 本工作区自包含同步工具 | 随时执行 `status` / `update` / `verify` |
-| `.skill-group/manifest.json` | 版本锁文件 | 记录来源仓库、提交哈希、受管技能与文件 SHA-256 |
+### 方式 A：`git clone` 后一条命令安装（推荐）
 
-> **为什么同时配置常驻规则和 `SKILL.md`？**  
-> Antigravity、Claude Code、Codex 对 `SKILL.md` 均采用按需加载（Progressive Disclosure）。将核心禁令同时写入 `AGENTS.md` / `CLAUDE.md` / `GEMINI.md` 可确保**任意新对话第一轮就无条件加载并服从规则**，再配合 `SKILL.md` 提供完整细则。
-
-## 2. 当前包含的 Skills
-
-- **`workspace-write-guard`**：默认只读守卫——未经用户明确批准且明确指定文件或文件夹，严禁任何 Agent 创建、修改、删除、重命名文件/文件夹或执行会改变工作区/Git 状态的命令。
-- **`skill-group-sync`**：规范共享技能组与项目独有规则的边界、冲突优先级与安全同步流程。
-
-## 3. 推送到你自己的 GitHub 仓库（首次发布）
-
+首次在本机拉取本仓库：
 ```bash
-cd /workspace/.skill-group/repo
-git remote add origin https://github.com/<你的用户名>/agent-skills.git
-git push -u origin main
+git clone https://github.com/<你的用户名>/agent-skills.git ~/agent-skills
 ```
 
-推送完成后，将当前 workspace 的同步源切换到你的 GitHub 仓库：
-
+之后每新建一个 workspace，只需在目标 workspace 目录执行**一条命令**：
 ```bash
-cd /workspace
-python3 .skill-group/skillctl.py set-source https://github.com/<你的用户名>/agent-skills.git
-python3 .skill-group/skillctl.py status
+~/agent-skills/install.sh .
 ```
+> 也可直接传目标路径：`~/agent-skills/install.sh /path/to/new-workspace`
 
-## 4. 在其他新 Workspace 中一键下载并应用
-
-### 方式 A：通过 GitHub 一行命令安装（推荐，适用于任意机器 / Dev Container）
-
+### 方式 B：免手动 clone，单行命令直接拉取并安装（适合全新容器/服务器）
 ```bash
 curl -fsSL https://raw.githubusercontent.com/<你的用户名>/agent-skills/main/scripts/bootstrap.sh \
   | bash -s -- https://github.com/<你的用户名>/agent-skills.git
 ```
 
-### 方式 B：从本地已克隆的仓库直接应用
+---
 
-```bash
-python3 /path/to/agent-skills/scripts/skillctl.py apply /path/to/new-workspace
+## 2. 技能分类结构
+
+仓库内明确区分 **个人定制（`custom`）** 与 **社区/GitHub 共享（`shared`）** 两个目录：
+
+```text
+skills/
+├── custom/                                # 你自己定义和维护的规则
+│   └── workspace-write-guard/SKILL.md     # 默认只读守卫；涉及未指定相关文件必须先询问批准
+└── shared/                                # 来自社区/GitHub 的通用工作流技能
+    ├── grill-me/SKILL.md                  # 苏格拉底式追问，动手前对齐需求与设计边界
+    ├── systematic-debugging/SKILL.md      # 根因优先排错，禁止猜测性打补丁
+    ├── verification-before-completion/SKILL.md  # 完成前必须实证运行，禁止口头宣称通过
+    └── git-commit-skill/SKILL.md          # 阶段性提交提案，批准后再按精确清单暂存提交
 ```
 
-## 5. 日常同步、更新与校验
+---
 
-在任意已应用本技能组的 workspace 根目录运行：
+## 3. Git 同步与日常更新（纯标准 Git）
 
-```bash
-# 查看当前同步版本与本地漂移（只读）
-python3 .skill-group/skillctl.py status
+- **维护与推送技能仓库**：在技能仓库中正常 `git add` / `git commit` / `git push`。
+- **更新本机技能仓库**：进入 `~/agent-skills` 执行 `git pull`。
+- **同步到已有 Workspace**：在目标 workspace 根目录执行：
+  ```bash
+  python3 .skill-group/skillctl.py update --all-skills --prune
+  ```
+- **只读检查（不修改任何文件）**：
+  ```bash
+  python3 .skill-group/skillctl.py status -v   # 查看版本、分类与漂移
+  python3 .skill-group/skillctl.py verify      # 校验全部受管文件哈希
+  python3 .skill-group/skillctl.py list        # 列出仓库中全部 skill
+  ```
 
-# 校验所有代理适配文件哈希一致性（只读）
-python3 .skill-group/skillctl.py verify
+---
 
-# 预览上游更新将改动的文件（只读 dry-run）
-python3 .skill-group/skillctl.py update --all-skills --dry-run
+## 4. 安装原理与跨 Agent 落盘映射
 
-# 拉取上游最新版本并同步到当前 workspace（包含新增 skill）
-python3 .skill-group/skillctl.py update --all-skills --prune
-```
+执行 `install.sh` 后，工具会同步独立副本到目标 workspace（兼容宿主机与 Dev Container，无软链断链问题）：
 
-## 6. 后续扩展新 Skill & 项目独有规则
+| 工作区落盘路径 | 生效 Agent | 生效机制 |
+| :--- | :--- | :--- |
+| `AGENTS.md` | Antigravity、ChatGPT / Codex、Cursor、OpenCode、Copilot | **常驻规则**（每轮自动加载） |
+| `CLAUDE.md` | Claude Code | **常驻规则**（引用 `@AGENTS.md`） |
+| `GEMINI.md` | Gemini CLI、Antigravity | **常驻规则**（精简强提醒） |
+| `.github/copilot-instructions.md` | GitHub Copilot | **常驻规则** |
+| `.agents/skills/<name>/SKILL.md` | Antigravity、Codex、Cursor、Gemini CLI、OpenCode | **按需 Skill** |
+| `.claude/skills/<name>/SKILL.md` | Claude Code | **按需 Skill** |
+| `.skill-group/manifest.json` & `skillctl.py` | 本工作区锁文件与同步脚本 | 版本校验与一键更新 |
 
-### 新增共享 Skill（所有 workspace 复用）
-1. 在本仓库 `skills/<new-skill-name>/SKILL.md` 中新增技能文档。
-2. 将 `<new-skill-name>` 加入 `group.json` 的 `"skills"` 数组，并按需更新 `templates/` 中的常驻规则摘要。
-3. 提交并推送到 GitHub 后，在各目标 workspace 执行 `python3 .skill-group/skillctl.py update --all-skills`。
+> **项目独有规则保护**：入口文件使用 `BEGIN/END AGENT-SKILLS MANAGED BLOCK` 围栏标记，写在围栏**之外**的单项目独有规则在更新时会自动保留；非受管的单项目独有 skill 同样不会被覆盖或删除。
 
-### 单个 Workspace 的项目独有规则（更新时自动保留）
-- **常驻规则**：写在 `AGENTS.md` / `CLAUDE.md` / `GEMINI.md` 中 `<!-- END AGENT-SKILLS MANAGED BLOCK -->` **之外**，同步更新只会替换受管标记块内部内容，绝不覆盖你的项目独有规则。
-- **独有 Skill**：放在 `.agents/skills/project-<name>/` 或 `.claude/skills/project-<name>/`，由于不在 `manifest.json` 受管列表中，更新与 `--prune` 均不会动它。
+---
+
+## 5. 三步新增一个 Skill
+
+1. 按来源在 `skills/custom/<skill-name>/SKILL.md` 或 `skills/shared/<skill-name>/SKILL.md` 新建技能文档（含 YAML `name` / `description` 头与规则正文）。
+2. 将 `<skill-name>` 加入 [group.json](./group.json) 对应分类（`custom` 或 `shared`）的列表。
+3. 使用标准 Git 提交并推送；在目标 workspace 运行 `~/agent-skills/install.sh .` 或 `python3 .skill-group/skillctl.py update --all-skills` 即可生效。

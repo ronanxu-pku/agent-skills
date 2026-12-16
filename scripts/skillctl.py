@@ -2,6 +2,7 @@
 """skillctl.py - Cross-agent skill-group sync, update, apply, and verify CLI.
 
 Zero external dependencies (Python 3.8+ standard library only).
+Supports categorized skill folders (`skills/custom/`, `skills/shared/`) as well as flat `skills/`.
 Supports: Antigravity, ChatGPT/Codex, Claude Code, Cursor, GitHub Copilot, Gemini CLI, OpenCode.
 """
 
@@ -120,6 +121,39 @@ def load_group_config(repo_dir: Path) -> dict:
     return json.loads(cfg_path.read_text(encoding="utf-8"))
 
 
+def parse_skill_catalog(repo_dir: Path, cfg: dict) -> List[Tuple[str, str, Path]]:
+    """Return ordered list of (category, skill_name, skill_dir).
+
+    Supports both:
+      - categorized dict: {"custom": ["..."], "shared": ["..."]} -> skills/<category>/<name>
+      - legacy flat list: ["..."] -> skills/<name>
+    """
+    raw = cfg.get("skills", {})
+    entries: List[Tuple[str, str, Path]] = []
+    seen: Dict[str, str] = {}
+
+    if isinstance(raw, dict):
+        for category, names in raw.items():
+            for name in names:
+                if name in seen:
+                    raise ValueError(
+                        f"Duplicate skill name '{name}' in categories '{seen[name]}' and '{category}'"
+                    )
+                seen[name] = category
+                skill_dir = repo_dir / "skills" / category / name
+                entries.append((category, name, skill_dir))
+    elif isinstance(raw, list):
+        for name in raw:
+            if name in seen:
+                raise ValueError(f"Duplicate skill name '{name}' in group.json")
+            seen[name] = "default"
+            skill_dir = repo_dir / "skills" / name
+            entries.append(("default", name, skill_dir))
+    else:
+        raise ValueError("group.json 'skills' must be an object of categories or a list of names")
+    return entries
+
+
 def render_managed_block(body: str) -> str:
     return f"{BEGIN_MARKER}\n{body.strip()}\n{END_MARKER}"
 
@@ -227,16 +261,25 @@ def cmd_apply(args: argparse.Namespace) -> int:
     cfg = load_group_config(repo_dir)
     commit = get_git_commit(repo_dir)
 
-    available_skills: List[str] = list(cfg.get("skills", []))
+    catalog = parse_skill_catalog(repo_dir, cfg)
+    catalog_by_name = {name: (cat, path) for cat, name, path in catalog}
+
+    if args.category:
+        wanted_cats = {c.strip() for c in args.category.split(",") if c.strip()}
+        selected_entries = [(cat, name, path) for cat, name, path in catalog if cat in wanted_cats]
+    else:
+        selected_entries = list(catalog)
+
     if args.skills:
-        selected_skills = [s.strip() for s in args.skills.split(",") if s.strip()]
-        unknown = [s for s in selected_skills if s not in available_skills]
+        requested = [s.strip() for s in args.skills.split(",") if s.strip()]
+        unknown = [s for s in requested if s not in catalog_by_name]
         if unknown:
             print(f"Error: unknown skills requested: {', '.join(unknown)}", file=sys.stderr)
             return 1
-    else:
-        selected_skills = available_skills
+        selected_entries = [(catalog_by_name[s][0], s, catalog_by_name[s][1]) for s in requested]
 
+    selected_skills = [name for _, name, _ in selected_entries]
+    skill_categories = {name: cat for cat, name, _ in selected_entries}
     skill_targets: List[str] = list(cfg.get("skill_targets", [".agents/skills", ".claude/skills"]))
     entry_templates: Dict[str, str] = dict(cfg.get("entry_templates", {}))
 
@@ -244,8 +287,7 @@ def cmd_apply(args: argparse.Namespace) -> int:
     actions: List[Tuple[str, str]] = []
 
     # 1. Sync skills into all agent skill target directories
-    for skill_name in selected_skills:
-        src_skill_dir = repo_dir / "skills" / skill_name
+    for category, skill_name, src_skill_dir in selected_entries:
         if not src_skill_dir.is_dir():
             print(f"Error: skill directory missing in repo: {src_skill_dir}", file=sys.stderr)
             return 1
@@ -270,7 +312,7 @@ def cmd_apply(args: argparse.Namespace) -> int:
                 rel_ws = dst_file.relative_to(workspace).as_posix()
                 data = src_file.read_bytes()
                 digest = sha256_bytes(data)
-                managed_files[rel_ws] = {"mode": "full_file", "sha256": digest}
+                managed_files[rel_ws] = {"mode": "full_file", "sha256": digest, "category": category}
 
                 if not dst_file.exists():
                     actions.append(("CREATE", rel_ws))
@@ -349,7 +391,7 @@ def cmd_apply(args: argparse.Namespace) -> int:
 
     # 4. Write manifest lockfile
     manifest = {
-        "schema_version": 1,
+        "schema_version": 2,
         "group_name": cfg.get("name", "agent-skills"),
         "group_version": cfg.get("version", "0.0.0"),
         "source": norm_source,
@@ -357,6 +399,7 @@ def cmd_apply(args: argparse.Namespace) -> int:
         "commit": commit,
         "synced_at": datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ"),
         "skills": selected_skills,
+        "skill_categories": skill_categories,
         "skill_targets": skill_targets,
         "files": dict(sorted(managed_files.items())),
     }
@@ -386,7 +429,8 @@ def cmd_update(args: argparse.Namespace) -> int:
         workspace=str(workspace),
         source=args.source or manifest.get("source"),
         branch=args.branch or manifest.get("branch", "main"),
-        skills=",".join(manifest.get("skills", [])) if not args.all_skills else None,
+        skills=None if args.all_skills else ",".join(manifest.get("skills", [])),
+        category=None,
         cache_dir=args.cache_dir,
         prune=args.prune,
         dry_run=args.dry_run,
@@ -433,7 +477,15 @@ def cmd_status(args: argparse.Namespace) -> int:
     print(f"Group     : {manifest.get('group_name')} v{manifest.get('group_version')}")
     print(f"Source    : {manifest.get('source')} (branch: {manifest.get('branch')})")
     print(f"Synced    : {manifest.get('commit')} at {manifest.get('synced_at')}")
-    print(f"Skills    : {', '.join(manifest.get('skills', []))}")
+    cats = manifest.get("skill_categories", {})
+    if cats:
+        grouped: Dict[str, List[str]] = {}
+        for s in manifest.get("skills", []):
+            grouped.setdefault(cats.get(s, "default"), []).append(s)
+        formatted = " | ".join(f"{cat}: {', '.join(names)}" for cat, names in grouped.items())
+        print(f"Skills    : {formatted}")
+    else:
+        print(f"Skills    : {', '.join(manifest.get('skills', []))}")
 
     # Check local source HEAD if source is a local path
     source = manifest.get("source", "")
@@ -512,9 +564,14 @@ def cmd_list(args: argparse.Namespace) -> int:
     cache_dir = Path(args.cache_dir).expanduser().resolve()
     repo_dir, _ = resolve_source_repo(source, branch, workspace, cache_dir, pull=False)
     cfg = load_group_config(repo_dir)
+    catalog = parse_skill_catalog(repo_dir, cfg)
     print(f"Skill group: {cfg.get('name')} v{cfg.get('version')} ({repo_dir})")
-    for skill_name in cfg.get("skills", []):
-        md = repo_dir / "skills" / skill_name / "SKILL.md"
+    current_cat = None
+    for cat, skill_name, skill_dir in catalog:
+        if cat != current_cat:
+            print(f"\n[{cat}]")
+            current_cat = cat
+        md = skill_dir / "SKILL.md"
         desc = extract_frontmatter_field(md.read_text(encoding="utf-8"), "description") if md.exists() else ""
         print(f"  - {skill_name}: {desc}")
     return 0
@@ -532,6 +589,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_apply.add_argument("workspace", nargs="?", default=".", help="Target workspace directory (default: .)")
     p_apply.add_argument("--source", help="Git URL or local path of skill-group repository")
     p_apply.add_argument("--branch", help="Git branch (default: main)")
+    p_apply.add_argument("--category", help="Comma-separated categories to apply (e.g. custom,shared)")
     p_apply.add_argument("--skills", help="Comma-separated subset of skills to apply")
     p_apply.add_argument("--cache-dir", default=default_cache, help="Local git cache directory")
     p_apply.add_argument("--prune", action="store_true", help="Remove previously managed skills no longer selected")
