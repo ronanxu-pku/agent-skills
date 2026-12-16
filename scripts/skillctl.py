@@ -2,7 +2,7 @@
 """skillctl.py - Cross-agent skill-group sync, update, apply, and verify CLI.
 
 Zero external dependencies (Python 3.8+ standard library only).
-Supports categorized skill folders (`skills/custom/`, `skills/shared/`) as well as flat `skills/`.
+Supports categorized skill folders (`skills/custom/`, `skills/community/`) as well as flat `skills/`.
 Supports: Antigravity, ChatGPT/Codex, Claude Code, Cursor, GitHub Copilot, Gemini CLI, OpenCode.
 """
 
@@ -125,7 +125,7 @@ def parse_skill_catalog(repo_dir: Path, cfg: dict) -> List[Tuple[str, str, Path]
     """Return ordered list of (category, skill_name, skill_dir).
 
     Supports both:
-      - categorized dict: {"custom": ["..."], "shared": ["..."]} -> skills/<category>/<name>
+      - categorized dict: {"custom": ["..."], "community": ["..."]} -> skills/<category>/<name>
       - legacy flat list: ["..."] -> skills/<name>
     """
     raw = cfg.get("skills", {})
@@ -589,7 +589,7 @@ def build_parser() -> argparse.ArgumentParser:
     p_apply.add_argument("workspace", nargs="?", default=".", help="Target workspace directory (default: .)")
     p_apply.add_argument("--source", help="Git URL or local path of skill-group repository")
     p_apply.add_argument("--branch", help="Git branch (default: main)")
-    p_apply.add_argument("--category", help="Comma-separated categories to apply (e.g. custom,shared)")
+    p_apply.add_argument("--category", help="Comma-separated categories to apply (e.g. custom,community)")
     p_apply.add_argument("--skills", help="Comma-separated subset of skills to apply")
     p_apply.add_argument("--cache-dir", default=default_cache, help="Local git cache directory")
     p_apply.add_argument("--prune", action="store_true", help="Remove previously managed skills no longer selected")

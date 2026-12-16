@@ -2,6 +2,8 @@
 
 统一管理适用于 **Antigravity、ChatGPT / Codex、Claude Code、Cursor、GitHub Copilot、Gemini CLI、OpenCode** 的常驻规则与标准 Skill。使用标准 Git 维护与同步，新 workspace **一条命令**完成安装。
 
+> 原 `gpt-skills` 历史版本已归档至 [`gpt-skills-archived`](https://github.com/ronanxu-pku/agent-skills/tree/gpt-skills-archived) 分支。
+
 ---
 
 ## 1. 新 Workspace 一条命令安装（给用户 / 给 Agent 直接执行）
@@ -10,7 +12,7 @@
 
 首次在本机拉取本仓库：
 ```bash
-git clone https://github.com/<你的用户名>/agent-skills.git ~/agent-skills
+git clone https://github.com/ronanxu-pku/agent-skills.git ~/agent-skills
 ```
 
 之后每新建一个 workspace，只需在目标 workspace 目录执行**一条命令**：
@@ -21,25 +23,25 @@ git clone https://github.com/<你的用户名>/agent-skills.git ~/agent-skills
 
 ### 方式 B：免手动 clone，单行命令直接拉取并安装（适合全新容器/服务器）
 ```bash
-curl -fsSL https://raw.githubusercontent.com/<你的用户名>/agent-skills/main/scripts/bootstrap.sh \
-  | bash -s -- https://github.com/<你的用户名>/agent-skills.git
+curl -fsSL https://raw.githubusercontent.com/ronanxu-pku/agent-skills/main/scripts/bootstrap.sh \
+  | bash -s -- https://github.com/ronanxu-pku/agent-skills.git
 ```
 
 ---
 
 ## 2. 技能分类结构
 
-仓库内明确区分 **个人定制（`custom`）** 与 **社区/GitHub 共享（`shared`）** 两个目录：
+仓库内明确区分 **个人定制（`custom`）** 与 **社区开源（`community`）** 两个目录：
 
 ```text
 skills/
-├── custom/                                # 你自己定义和维护的规则
-│   └── workspace-write-guard/SKILL.md     # 默认只读守卫；涉及未指定相关文件必须先询问批准
-└── shared/                                # 来自社区/GitHub 的通用工作流技能
-    ├── grill-me/SKILL.md                  # 苏格拉底式追问，动手前对齐需求与设计边界
-    ├── systematic-debugging/SKILL.md      # 根因优先排错，禁止猜测性打补丁
-    ├── verification-before-completion/SKILL.md  # 完成前必须实证运行，禁止口头宣称通过
-    └── git-commit-skill/SKILL.md          # 阶段性提交提案，批准后再按精确清单暂存提交
+├── custom/                                    # 你自己定义和维护的规则
+│   └── workspace-write-guard/SKILL.md         # 默认只读守卫；涉及未指定相关文件必须先询问批准
+└── community/                                 # 来自社区/GitHub 的通用工作流技能
+    ├── grill-me/SKILL.md                      # 苏格拉底式追问，动手前对齐需求与设计边界
+    ├── systematic-debugging/SKILL.md          # 根因优先排错，禁止猜测性打补丁
+    ├── verification-before-completion/SKILL.md # 完成前必须实证运行，禁止口头宣称通过
+    └── git-commit-skill/SKILL.md              # 阶段性提交提案，批准后再按精确清单暂存提交
 ```
 
 ---
@@ -81,6 +83,6 @@ skills/
 
 ## 5. 三步新增一个 Skill
 
-1. 按来源在 `skills/custom/<skill-name>/SKILL.md` 或 `skills/shared/<skill-name>/SKILL.md` 新建技能文档（含 YAML `name` / `description` 头与规则正文）。
-2. 将 `<skill-name>` 加入 [group.json](./group.json) 对应分类（`custom` 或 `shared`）的列表。
+1. 按来源在 `skills/custom/<skill-name>/SKILL.md` 或 `skills/community/<skill-name>/SKILL.md` 新建技能文档（含 YAML `name` / `description` 头与规则正文）。
+2. 将 `<skill-name>` 加入 [group.json](./group.json) 对应分类（`custom` 或 `community`）的列表。
 3. 使用标准 Git 提交并推送；在目标 workspace 运行 `~/agent-skills/install.sh .` 或 `python3 .skill-group/skillctl.py update --all-skills` 即可生效。

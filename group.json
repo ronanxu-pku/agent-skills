@@ -1,13 +1,13 @@
 {
   "name": "agent-skills",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Cross-agent workspace skills and always-on rules for Antigravity, ChatGPT/Codex, Claude Code, Cursor, Copilot, and Gemini CLI.",
   "default_branch": "main",
   "skills": {
     "custom": [
       "workspace-write-guard"
     ],
-    "shared": [
+    "community": [
       "grill-me",
       "systematic-debugging",
       "verification-before-completion",
